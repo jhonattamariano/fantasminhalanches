@@ -146,7 +146,7 @@ input,select,textarea{width:100%;background:var(--surface2);color:var(--fg);bord
 textarea{resize:vertical;min-height:64px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .addr{display:grid;grid-template-columns:1fr 96px;gap:10px}
-input.bad{border-color:#ff8f7a;box-shadow:0 0 0 1px #ff8f7a}
+input.bad,select.bad{border-color:#ff8f7a;box-shadow:0 0 0 1px #ff8f7a}
 @media (max-width:420px){.row2{grid-template-columns:1fr}}
 .primary{background:var(--accent);color:var(--accent-ink);border:0;border-radius:12px;padding:15px 18px;font-weight:700;font-size:16px;display:flex;justify-content:space-between;gap:12px}
 .primary:disabled{opacity:.45;cursor:not-allowed}
@@ -328,7 +328,7 @@ function sub(){return cart.reduce((a,l)=>a+l.unit*l.qty,0)}
 function updBar(){const n=cart.reduce((a,l)=>a+l.qty,0);$("#cartbar").hidden=!n;document.body.classList.toggle("has-cart",!!n);$("#cartN").textContent=n;$("#cartT").textContent=BRL(sub())}
 $("#openCart").onclick=()=>checkout();
 
-const ck={name:"",phone:"",cpf:"",mode:"entrega",bairro:0,rua:"",num:"",bai:"",comp:"",pay:"Pix",troco:""};
+const ck={name:"",phone:"",cpf:"",mode:"entrega",bairro:-1,rua:"",num:"",bai:"",comp:"",pay:"Pix",troco:""};
 const digits=v=>String(v).replace(/\D/g,"");
 function cpfOk(v){const c=digits(v);if(c.length!==11||/^(\d)\1+$/.test(c))return false;
   for(const n of [9,10]){let t=0;for(let i=0;i<n;i++)t+=+c[i]*(n+1-i);const d=(t*10)%11%10;if(d!==+c[n])return false}return true}
@@ -343,7 +343,7 @@ function drinkUpsell(){
   const keys=Object.keys(items).filter(k=>items[k].cat.id==="bebidas");if(!keys.length)return "";
   return `<div class="upsell"><b>🥤 Vai uma bebida?</b><div class="ups">${keys.map(k=>{const it=items[k];return `<button type="button" class="upc" data-up="${k}">${esc(it.nm)}<small>${BRL(it.price)}</small></button>`}).join("")}</div></div>`}
 function checkout(err){
-  const fee=ck.mode==="entrega"?FEES[ck.bairro][1]:0, s=sub();
+  const fee=ck.mode==="entrega"&&FEES[ck.bairro]?FEES[ck.bairro][1]:0, s=sub();
   open(`<div class="sh-head"><div><h3>Seu pedido</h3></div><button class="x" type="button" data-a="x" aria-label="Fechar">×</button></div>
   ${drinkUpsell()}
   <div class="cl">${cart.map((l,i)=>`<div class="ln"><strong class="lq"><span>${esc(l.nm)}${l.no?` <small>nº ${l.no}</small>`:""}</span></strong><span>${BRL(l.unit*l.qty)}</span>${lineDesc(l)?`<p>${esc(lineDesc(l))}</p>`:""}<div class="lact"><span class="step"><button type="button" data-a="lq-" data-i="${i}" aria-label="Menos ${esc(l.nm)}">−</button><b>${l.qty}</b><button type="button" data-a="lq+" data-i="${i}" aria-label="Mais ${esc(l.nm)}">+</button></span><button class="rm" type="button" data-a="rm" data-i="${i}">remover</button></div></div>`).join("")}</div>
@@ -351,23 +351,22 @@ function checkout(err){
   <div class="row2">${fld("ck-phone","WhatsApp",ck.phone,'inputmode="tel" autocomplete="tel" placeholder="(31) 9 0000-0000"')}
   ${fld("ck-cpf","CPF",ck.cpf,'inputmode="numeric" placeholder="000.000.000-00"')}</div>
   <div class="grp"><span class="lbl">Como vai receber</span><div class="seg"><button type="button" data-a="mode" data-v="entrega" class="${ck.mode==="entrega"?"on":""}">Entrega</button><button type="button" data-a="mode" data-v="retirada" class="${ck.mode==="retirada"?"on":""}">Retirada</button></div></div>
-  ${ck.mode==="entrega"?`<div class="grp"><label for="ck-bairro">Região de entrega</label><select id="ck-bairro">${FEES.map((f,i)=>`<option value="${i}"${i===ck.bairro?" selected":""}>${f[0]} (${BRL(f[1])})</option>`).join("")}</select></div>
+  ${ck.mode==="entrega"?`<div class="grp"><label for="ck-bairro">Seu bairro</label><select id="ck-bairro"${badF.includes("ck-bairro")?' class="bad" aria-invalid="true"':""}><option value="-1"${ck.bairro<0?" selected":""}>Escolha seu bairro…</option>${FEES.map((f,i)=>`<option value="${i}"${i===ck.bairro?" selected":""}>${f[0]} · taxa ${BRL(f[1])}</option>`).join("")}</select>${WA?`<a class="chg" style="text-align:left;padding:2px 0" href="https://api.whatsapp.com/send?phone=${WA}&text=${encodeURIComponent("Oi! Meu bairro não está na lista do site, vocês entregam aí?")}" target="_blank" rel="noopener">Seu bairro não está na lista? Fale com a gente</a>`:""}</div>
   <div class="addr">${fld("ck-rua","Rua",ck.rua,'autocomplete="address-line1" placeholder="Nome da rua ou avenida"')}
   ${fld("ck-num","Número",ck.num,'inputmode="numeric" placeholder="Nº"')}</div>
-  ${fld("ck-bai","Bairro",ck.bai,'placeholder="Seu bairro"')}
   ${fld("ck-comp","Complemento ou referência (opcional)",ck.comp,'placeholder="Ex: casa de muro azul, apto 2"')}`:""}
   <div class="grp"><span class="lbl">Pagamento</span><div class="seg">${["Pix","Cartão","Dinheiro"].map(p=>`<button type="button" data-a="pay" data-v="${p}" class="${ck.pay===p?"on":""}">${p}</button>`).join("")}</div></div>
   ${ck.pay==="Pix"?pixBox(null,false):""}
   ${ck.pay==="Dinheiro"?`<div class="grp"><label for="ck-troco">Troco para quanto?</label><input id="ck-troco" value="${esc(ck.troco)}" inputmode="decimal" placeholder="Ex: 100"></div>`:""}
-  <div class="tot"><div><span>Subtotal</span><span>${BRL(s)}</span></div>${ck.mode==="entrega"?`<div><span>Entrega</span><span>${BRL(fee)}</span></div>`:""}<div class="big"><span>Total</span><span>${BRL(s+fee)}</span></div></div>
+  <div class="tot"><div><span>Subtotal</span><span>${BRL(s)}</span></div>${ck.mode==="entrega"?`<div><span>Entrega</span><span>${FEES[ck.bairro]?BRL(fee):"escolha o bairro"}</span></div>`:""}<div class="big"><span>Total</span><span>${BRL(s+fee)}</span></div></div>
   ${err?`<p class="err">${err}</p>`:""}
   <button class="primary" type="button" data-a="send"><span>Enviar pedido</span><span>${BRL(s+fee)}</span></button>`);
   const sh=$(".sheet");
   const g=id=>$("#"+id)?$("#"+id).value:null;
   const save=()=>{ck.name=g("ck-name");ck.phone=g("ck-phone");ck.cpf=g("ck-cpf");if($("#ck-bairro"))ck.bairro=+g("ck-bairro");
-    for(const [k,id] of [["rua","ck-rua"],["num","ck-num"],["bai","ck-bai"],["comp","ck-comp"],["troco","ck-troco"]])if($("#"+id))ck[k]=g(id)};
+    for(const [k,id] of [["rua","ck-rua"],["num","ck-num"],["comp","ck-comp"],["troco","ck-troco"]])if($("#"+id))ck[k]=g(id)};
   sh.addEventListener("input",e=>{const t=e.target;if(t.id==="ck-cpf")t.value=maskCpf(t.value);if(t.id==="ck-phone")t.value=maskTel(t.value);if(t.classList.contains("bad")){t.classList.remove("bad");t.removeAttribute("aria-invalid")}});
-  sh.addEventListener("change",e=>{if(e.target.id==="ck-bairro"){save();const k=sh.scrollTop;checkout();$(".sheet").scrollTop=k}});
+  sh.addEventListener("change",e=>{if(e.target.id==="ck-bairro"){save();badF=badF.filter(x=>x!=="ck-bairro");const k=sh.scrollTop;checkout();$(".sheet").scrollTop=k}});
   sh.onclick=e=>{const u=e.target.closest("[data-up]");if(u){save();const it=items[u.dataset.up];
       if(it.sizes||it.choice){openItem(u.dataset.up);return}
       cart.push({item_id:it.id,no:it.no,nm:it.nm,size:null,choice:null,adds:[],obs:"",qty:1,unit:it.price});updBar();window.buddyHop&&buddyHop();const k=sh.scrollTop;checkout();$(".sheet").scrollTop=k;return}
@@ -380,7 +379,7 @@ function checkout(err){
     if(a==="send"&&!openInfo().open){checkout(`Estamos fechados agora (${openInfo().msg.replace("Fechado · ","")}). Seu carrinho fica guardado até lá.`);$(".sheet").scrollTop=$(".sheet").scrollHeight;return}
     if(a==="send"){const ent=ck.mode==="entrega", tel=digits(ck.phone).length;
       const chk=[["ck-name",!ck.name.trim(),"seu nome"],["ck-phone",tel!==11||digits(ck.phone)[2]!=="9","um celular com DDD e 9 dígitos"],["ck-cpf",!cpfOk(ck.cpf),"um CPF válido"],
-        ["ck-rua",ent&&!ck.rua.trim(),"a rua"],["ck-num",ent&&!ck.num.trim(),"o número"],["ck-bai",ent&&!ck.bai.trim(),"o bairro"]].filter(x=>x[1]);
+        ["ck-bairro",ent&&!FEES[ck.bairro],"o seu bairro"],["ck-rua",ent&&!ck.rua.trim(),"a rua"],["ck-num",ent&&!ck.num.trim(),"o número"]].filter(x=>x[1]);
       badF=chk.map(x=>x[0]);
       if(chk.length){const n=chk.map(x=>x[2]);checkout("Falta preencher "+(n.length>1?n.slice(0,-1).join(", ")+" e "+n.at(-1):n[0])+".");const f=$("#"+badF[0]);if(f){f.focus();f.scrollIntoView({block:"center"})}return}
       return send(fee)}
@@ -391,7 +390,7 @@ async function send(fee){
   const btn=$('[data-a="send"]'); if(btn){btn.disabled=true;btn.firstElementChild.textContent="Enviando pedido…"}
   const ent=ck.mode==="entrega";
   const payload={name:ck.name.trim(),phone:ck.phone,cpf:ck.cpf,mode:ck.mode,fee_id:ent?FEES[ck.bairro][2]:null,
-    street:ck.rua,number:ck.num,district:ck.bai,complement:ck.comp,payment:ck.pay,change_for:ck.pay==="Dinheiro"?ck.troco:"",
+    street:ck.rua,number:ck.num,district:ent?FEES[ck.bairro][0]:"",complement:ck.comp,payment:ck.pay,change_for:ck.pay==="Dinheiro"?ck.troco:"",
     items:cart.map(l=>({item_id:l.item_id,size:l.size,option:l.choice,qty:l.qty,obs:l.obs,addons:l.adds.map(a=>({addon_id:a.id,qty:a.q}))}))};
   const {data,error}=await sb.rpc("place_order",{p:payload});
   sending=false;
@@ -410,7 +409,7 @@ function waText(o){
   if(ck.pay==="Pix"&&PIX.key)L.push(`💠 Chave Pix (celular): ${pixFmt(PIX.key)}`,`Nome: ${PIX.name}`,"_Vou enviar o comprovante aqui._");
   L.push("");
   L.push(`Nome: ${ck.name.trim()}`,`WhatsApp: ${ck.phone}`);
-  if(ck.mode==="entrega"){L.push(`Endereço: ${ck.rua.trim()}, ${ck.num.trim()} · ${ck.bai.trim()}`);if(ck.comp.trim())L.push(`Referência: ${ck.comp.trim()}`)}
+  if(ck.mode==="entrega"){L.push(`Endereço: ${ck.rua.trim()}, ${ck.num.trim()} · ${o.region||""}`);if(ck.comp.trim())L.push(`Referência: ${ck.comp.trim()}`)}
   else L.push("Vou retirar no local");
   return L.join("\n");
 }
