@@ -124,6 +124,14 @@ main{padding-block:8px 16px}
 .eo-adds{display:flex;flex-wrap:wrap;gap:6px}.eo-adds .chip{display:inline-flex;align-items:baseline;gap:6px;padding:8px 12px;font-size:14px;font-weight:600;border-width:1px;border-radius:999px}.eo-adds .chip small{opacity:.75}
 .eo-tot{display:grid;gap:4px;border-top:1px dashed var(--line);padding-top:10px}.eo-tot div{display:flex;justify-content:space-between}.eo-tot .big{font-size:20px}
 .opl{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.opc{display:inline-flex;align-items:center;gap:4px;background:var(--surface2);border:1px solid var(--line);border-radius:999px;padding:4px 4px 4px 12px;font-weight:600;font-size:14px}.opc button{background:none;border:0;color:var(--muted);font-size:20px;line-height:1;width:30px;height:30px;border-radius:50%}.opadd{display:flex;gap:8px}.opadd input{flex:1}.opadd button{white-space:nowrap}
+.bill{margin-top:12px;border-radius:14px;padding:12px 14px;display:grid;gap:10px;border:2px solid;background:#1b1814}
+.bill.warn{border-color:#ffd23f}.bill.late{border-color:#ff4d3d;background:#2a1212}
+.bill .bt{font-weight:800;font-size:16px;line-height:1.3}.bill.warn .bt b{color:#ffd23f}.bill.late .bt b{color:#ff8f7a}
+.bill .bs{font-size:13px;color:var(--muted)}
+.bill .ba{display:flex;gap:8px;flex-wrap:wrap}.bill .ba button{flex:1 1 140px;min-height:44px}
+.bill .own{border-top:1px dashed var(--line);padding-top:10px;display:grid;gap:8px;font-size:13px}
+.billqr{display:grid;place-items:center;background:#fff;border-radius:14px;padding:14px;width:min(100%,260px);margin:0 auto}.billqr img,.billqr canvas{width:100%;height:auto;image-rendering:pixelated}
+.billcode{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:90px;overflow:auto}
 .ord{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:8px;border-left:5px solid var(--line)}
 .ord.st-novo{border-left-color:var(--accent);box-shadow:0 0 0 1px rgba(255,162,26,.35)}
 .ord.st-saiu,.ord.st-concluido,.ord.st-cancelado{opacity:.6}
@@ -210,6 +218,7 @@ main{padding-block:8px 16px}
       <button class="tab" type="button" data-tab="loja">Loja</button>
     </nav>
   </div></header>
+  <div class="wrap" id="billBar"></div>
   <main class="wrap" id="main"></main>
   <div class="wrap"><footer class="credit"><a href="https://instagram.com/jhonatta.sistemas" target="_blank" rel="noopener" aria-label="Desenvolvido por jhonatta.sistemas no Instagram">Desenvolvido por <span class="ig" aria-hidden="true"></span>@jhonatta.sistemas</a></footer></div>
 </div>
@@ -265,6 +274,8 @@ async function load(){
   const resetPin=new URLSearchParams(location.search).has("senha-vendas");
   if(resetPin){history.replaceState(null,"",location.pathname);const {data:{user}}=await sb.auth.getUser();
     if(user&&D.priv.sales_email&&user.email.toLowerCase()===D.priv.sales_email.toLowerCase()){tab="vendas";salesOk=true;document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x.dataset.tab==="vendas"))}}
+  try{const {data:{user}}=await sb.auth.getUser();ME=(user?.email||"").toLowerCase()}catch(e){}
+  renderBill();
   await loadOrders();listenOrders();render();
   if(resetPin&&salesOk){changePin();toast("Crie a nova senha das vendas")}
 }
@@ -465,6 +476,76 @@ function editOrder(o){
 }
 $("#main").addEventListener("click",e=>{const b=e.target.closest("[data-eord]");if(!b)return;const o=D.orders.find(x=>x.id==b.dataset.eord);if(o)editOrder(o)});
 
+
+/* ---------- mensalidade do sistema ---------- */
+const BILL={valor:59.90,dia:5,inicio:"2026-12",chave:"12309505676",nome:"JHONATTA AUBUQUERKY GOMES",cidade:"BELA VISTA DE M",wa:"5531995390868",dono:"jhonattaaubuquerky@gmail.com"};
+let ME="";
+const MESN=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+function spToday(){const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));return Date.UTC(+p.year,+p.month-1,+p.day)}
+function billPaid(){try{return JSON.parse(D.priv.billing_paid||"{}")}catch(e){return {}}}
+function billState(){
+  const today=spToday(), paid=billPaid(), [sy,sm]=BILL.inicio.split("-").map(Number), DAY=864e5;
+  const open=[];
+  for(let y=sy,m=sm;;){const due=Date.UTC(y,m-1,BILL.dia);if(due-3*DAY>today)break;
+    const k=`${y}-${String(m).padStart(2,"0")}`;if(!paid[k])open.push({k,y,m,due,late:today>=due,hoje:today===due});
+    if(++m>12){m=1;y++}if(open.length>24)break}
+  return open;
+}
+function pixCode(){
+  const f=(id,v)=>id+String(v.length).padStart(2,"0")+v;
+  const ma=f("00","br.gov.bcb.pix")+f("01",BILL.chave);
+  let p=f("00","01")+f("26",ma)+f("52","0000")+f("53","986")+f("54",BILL.valor.toFixed(2))+f("58","BR")+f("59",BILL.nome)+f("60",BILL.cidade)+f("62",f("05","MENSALIDADE"))+"6304";
+  let c=0xFFFF;for(let i=0;i<p.length;i++){c^=p.charCodeAt(i)<<8;for(let j=0;j<8;j++)c=c&0x8000?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF}
+  return p+c.toString(16).toUpperCase().padStart(4,"0");
+}
+function loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js";sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+const billMes=o=>`${MESN[o.m-1]}${o.y!==new Date().getFullYear()?"/"+o.y:""}`;
+const billDia=o=>`${String(BILL.dia).padStart(2,"0")}/${String(o.m).padStart(2,"0")}`;
+function billWa(o){return `https://api.whatsapp.com/send?phone=${BILL.wa}&text=${encodeURIComponent(`Oi Jhonatta! Segue o comprovante da mensalidade de ${billMes(o)} do sistema da Fantasminha Lanches (${BRL(BILL.valor)}).`)}`}
+function renderBill(){
+  const el=$("#billBar");if(!el)return;const open=billState(), owner=ME===BILL.dono;
+  const snoozed=D.priv.billing_snooze&&Date.now()<Date.parse(D.priv.billing_snooze);
+  if(!open.length||(snoozed&&!owner)){el.innerHTML="";return}
+  const o=open[0], late=o.late, extra=open.length>1?` · ${open.length} meses em aberto`:"";
+  const tit=!late?`💡 A mensalidade do sistema de <b>${billMes(o)}</b> vence dia <b>${billDia(o)}</b>`:o.hoje?`⚠️ A mensalidade do sistema de <b>${billMes(o)}</b> <b>vence hoje</b>`:`⚠️ Mensalidade de <b>${billMes(o)}</b> <b>atrasada</b> desde ${billDia(o)}`;
+  el.innerHTML=`<section class="bill ${late?"late":"warn"}" aria-live="polite">
+    <div><div class="bt">${tit}</div><div class="bs">Toque em "Pagar com Pix" pra ver o QR Code${extra}. Depois de pagar, envie o comprovante.</div></div>
+    ${snoozed&&owner?`<div class="bs">Ela tocou em "Enviar comprovante". O aviso está escondido pra ela até ${new Date(D.priv.billing_snooze).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}.</div>`:""}
+    <div class="ba"><button class="btn" type="button" id="billPay">Pagar com Pix</button><button class="ghost" type="button" id="billSend">Enviar comprovante no WhatsApp</button></div>
+    ${owner?`<div class="own"><b>Só você vê isto (${esc(BILL.dono)})</b><button class="btn" type="button" id="billOk">✅ Confirmar pagamento de ${billMes(o)}</button></div>`:""}
+  </section>`;
+  $("#billPay").onclick=()=>billSheet(o);
+  $("#billSend").onclick=()=>billSent(o);
+  if(owner)$("#billOk").onclick=()=>billConfirm(o);
+}
+async function billSent(o){
+  openWa(billWa(o));
+  const until=new Date(Date.now()+864e5).toISOString();
+  const {error}=await sb.from("private_settings").upsert({key:"billing_snooze",value:until});
+  if(!error)D.priv.billing_snooze=until;closeSheet();renderBill();toast("Obrigado! O aviso some enquanto o pagamento é conferido.");
+}
+async function billConfirm(o){
+  const paid=billPaid();paid[o.k]=new Date().toISOString();const v=JSON.stringify(paid);
+  const {error}=await sb.from("private_settings").upsert({key:"billing_paid",value:v});if(error)return fail(error);
+  D.priv.billing_paid=v;await sb.from("private_settings").delete().eq("key","billing_snooze");delete D.priv.billing_snooze;renderBill();toast(`Mensalidade de ${billMes(o)} confirmada`);
+}
+async function billSheet(o){
+  const code=pixCode();
+  const sh=openSheet(`<div class="sh-head"><h3>Mensalidade de ${billMes(o)}</h3><button class="close" type="button" data-x aria-label="Fechar">×</button></div>
+    <p style="margin:0">Valor: <b>${BRL(BILL.valor)}</b> · vencimento ${billDia(o)}</p>
+    <div class="billqr" id="billQr" aria-label="QR Code Pix"><span class="hint" style="color:#333">Carregando QR Code…</span></div>
+    <p class="hint" style="margin:0;text-align:center">Abra o app do banco → Pix → Ler QR Code. Ou use o copia e cola:</p>
+    <div class="billcode" id="billCode">${esc(code)}</div>
+    <button class="btn" type="button" id="billCopy">Copiar código Pix</button>
+    <p class="hint" style="margin:0">Chave Pix (CPF): ${BILL.chave.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,"$1.$2.$3-$4")} · Jhonatta Aubuquerky Gomes Barbosa Mariano</p>
+    <button class="ghost" type="button" id="billSend2">Já paguei: enviar comprovante no WhatsApp</button>`);
+  sh.querySelectorAll("[data-x]").forEach(b=>b.onclick=closeSheet);
+  sh.querySelector("#billCopy").onclick=async()=>{try{await navigator.clipboard.writeText(code);toast("Código Pix copiado")}catch(e){const r=document.createRange();r.selectNodeContents(sh.querySelector("#billCode"));const se=getSelection();se.removeAllRanges();se.addRange(r);toast("Selecionei o código, é só copiar")}};
+  sh.querySelector("#billSend2").onclick=()=>billSent(o);
+  try{await loadQr();const q=qrcode(0,"M");q.addData(code);q.make();const box=sh.querySelector("#billQr");if(box)box.innerHTML=q.createImgTag(6,8,"QR Code Pix da mensalidade")}
+  catch(e){const box=sh.querySelector("#billQr");if(box)box.innerHTML='<span class="hint" style="color:#333">Não carregou o QR Code. Use o copia e cola abaixo.</span>'}
+}
+setInterval(()=>{if(D.priv)renderBill()},30*60e3);
 /* ---------- vendas ---------- */
 let SM={y:new Date().getFullYear(),m:new Date().getMonth(),by:"qty",rows:null,key:""};
 const MESES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
